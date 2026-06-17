@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub struct ServiceConfig {
     pub name: String,
     pub version: String,
@@ -14,6 +15,7 @@ pub struct ServiceConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub struct RegistryConfig {
     pub backend: String,
     pub endpoints: Vec<String>,
@@ -23,6 +25,7 @@ pub struct RegistryConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub struct DiscoveryConfig {
     pub provider: String,
     pub namespace: String,
@@ -32,6 +35,7 @@ pub struct DiscoveryConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub struct MessagingConfig {
     pub broker_type: String,
     pub uris: Vec<String>,
@@ -43,6 +47,7 @@ pub struct MessagingConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub struct RootConfig {
     pub service: ServiceConfig,
     pub registry: RegistryConfig,

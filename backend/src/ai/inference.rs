@@ -52,6 +52,7 @@ const COST_TRACKING_WINDOW: usize = 100;
 
 /// The role of a message in a conversation, following the chat completion format.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum MessageRole {
     System,
     User,
@@ -74,6 +75,7 @@ impl fmt::Display for MessageRole {
 
 /// A single message in a conversation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub struct Message {
     pub role: MessageRole,
     pub content: String,
@@ -99,6 +101,7 @@ impl Message {
 
 /// Represents a tool/function call in a message.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub struct ToolCall {
     pub id: String,
     pub r#type: String,
@@ -106,6 +109,7 @@ pub struct ToolCall {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub struct ToolFunction {
     pub name: String,
     pub arguments: String,
@@ -113,6 +117,7 @@ pub struct ToolFunction {
 
 /// The result of an inference call, including full provenance metadata.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub struct InferenceResult {
     /// The generated text content
     pub content: String,
@@ -153,6 +158,7 @@ impl InferenceResult {
 
 /// Token usage statistics for an inference call.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub struct TokenUsage {
     pub prompt_tokens: u32,
     pub completion_tokens: u32,
@@ -175,6 +181,7 @@ impl Default for TokenUsage {
 
 /// Detailed breakdown of token usage (cached, audio, reasoning, etc.)
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub struct TokenDetails {
     pub cached_tokens: Option<u32>,
     pub audio_tokens: Option<u32>,
@@ -187,6 +194,7 @@ pub struct TokenDetails {
 
 /// Describes a single model configuration available through a provider.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub struct ModelDescriptor {
     pub id: String,
     pub provider: String,

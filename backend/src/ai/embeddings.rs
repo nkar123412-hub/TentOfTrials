@@ -55,6 +55,7 @@ const DEFAULT_CHUNK_OVERLAP: usize = 64;
 
 /// An embedding vector with associated metadata.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub struct Embedding {
     /// The raw embedding vector
     pub vector: Vec<f64>,
