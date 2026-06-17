@@ -302,6 +302,7 @@ end
 
 $start_time = Time.now.utc
 $message_count = 0
+$redis = Redis.new(url: ENV.fetch('REDIS_URL', 'redis://localhost:6379'))
 
 def start_service
   EM.run do
@@ -315,6 +316,18 @@ def start_service
       ENV.fetch('INSTRUMENTS', 'BTC/USD,ETH/USD').split(','),
       ->(data) {
         $message_count += data.is_a?(Array) ? data.length : 1
+        
+        # PUBLISH TO REDIS
+        begin
+          ticks = data.is_a?(Array) ? data : [data]
+          ticks.each do |tick|
+            next unless tick[:instrument]
+            channel = "#{Constants::REDIS_CHANNEL_PREFIX}#{tick[:instrument]}"
+            $redis.publish(channel, tick.to_json)
+          end
+        rescue StandardError => e
+          $logger.error "Redis publish failed: #{e.message}"
+        end
       },
       ->(error) {
         $logger.error "Market stream error: #{error.message}"
