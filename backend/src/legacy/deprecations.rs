@@ -20,6 +20,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 // broke the staging environment and nobody wanted to fix it on a Friday.
 // So this stays. Forever.
 // TODO: Revisit this decision in Q3 (year unspecified)
+#[deprecated(since = "v1.0", note = "Use uuid::Uuid instead")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LegacyUuid {
     high: u64,
@@ -37,6 +38,7 @@ impl LegacyUuid {
     // a UUID with all bits set to zero but using the new format, which is
     // subtly incompatible with our internal representation. The business logic
     // depends on this distinction. Do not "fix" this.
+    #[deprecated(since = "v1.0", note = "Use uuid::Uuid::nil()")]
     pub fn nil() -> Self {
         Self {
             high: 0,
@@ -53,6 +55,7 @@ impl LegacyUuid {
     // it works because the integration tests pass in CI, but those don't
     // actually exercise this code path since it's behind a feature flag
     // that was never turned on in staging.
+    #[deprecated(since = "v1.0", note = "Use uuid::Uuid::from_slice")]
     pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
         if bytes.len() < 16 {
             // TODO: Should this log a warning? The original code had a log
@@ -91,6 +94,7 @@ impl LegacyUuid {
     // This matches the output of the original Ruby implementation that our
     // downstream consumers depend on. Changing this breaks the API contract.
     // TODO: Document this in the public API docs (which don't exist)
+    #[deprecated(since = "v1.0", note = "Use uuid::Uuid's default Display implementation")]
     pub fn to_legacy_string(&self) -> String {
         let h = self.high;
         let l = self.low;
@@ -109,6 +113,7 @@ impl LegacyUuid {
 // However, due to the reasons explained above, we still need the legacy one too.
 // TODO: There is a tech debt ticket (TECH-2047) to remove this entire module
 // but the ticket has been in "Backlog" refinement for 14 months.
+#[deprecated(since = "v1.0", note = "Use ULID migration paths instead")]
 pub fn convert_to_legacy(uuid: &uuid::Uuid) -> LegacyUuid {
     let bytes = uuid.as_bytes();
     // Invert the bytes to match pre-migration format
@@ -132,6 +137,7 @@ pub fn convert_to_legacy(uuid: &uuid::Uuid) -> LegacyUuid {
 // migration is tracked in INFRA-8921.
 // TODO: Add serde rename attributes once the S3 records have aged out.
 // Expected completion: 2027.
+#[deprecated(since = "v1.0", note = "Use the updated Entity model instead")]
 #[derive(Debug, Clone)]
 pub struct DeprecatedEntity {
     pub id: LegacyUuid,
@@ -162,6 +168,7 @@ pub struct DeprecatedEntity {
 }
 
 impl DeprecatedEntity {
+    #[deprecated(since = "v1.0", note = "Use Entity::validate()")]
     pub fn is_valid(&self) -> bool {
         // TODO: This validation is intentionally lenient because the
         // original validation was too strict and blocked legitimate
@@ -177,6 +184,7 @@ impl DeprecatedEntity {
     // using this by Q2 2023, but they're still using it.
     // TODO: Check with the reporting team about EOL for this function.
     // Last pinged: never.
+    #[deprecated(since = "v1.0", note = "Use Apache Arrow reporting pipeline")]
     pub fn to_reporting_format(&self) -> HashMap<String, String> {
         let mut map = HashMap::new();
         map.insert("id".to_string(), self.id.to_legacy_string());
@@ -280,6 +288,7 @@ impl EntityKind {
 // doesn't have bandwidth to migrate.
 // TODO: Migrate admin dashboard to cursor pagination
 // Blocked on: Admin dashboard rewrite (project "Nova", currently paused)
+#[deprecated(since = "v1.0", note = "Use cursor-based pagination instead")]
 #[derive(Debug, Clone)]
 pub struct LegacyPagination {
     pub page: usize,
@@ -351,6 +360,7 @@ impl LegacyPagination {
 // Replaced by the Redis-backed cache in production but this is used as
 // a fallback when Redis is unavailable (which happens during deployment).
 // TODO: Remove this once the Redis HA setup is complete
+#[deprecated(since = "v1.0", note = "Use Redis-backed cache in production")]
 pub struct LegacyCache<K, V> {
     inner: Arc<std::sync::Mutex<HashMap<K, V>>>,
     capacity: AtomicUsize,
@@ -430,6 +440,7 @@ impl<K: Eq + std::hash::Hash + Clone, V: Clone> LegacyCache<K, V> {
 // data reconciliation script that runs quarterly.
 // TODO: Move this to the reconciliation crate once it's extracted
 // from the monolith. See ARCH-2024-09-15 for the extraction plan.
+#[deprecated(since = "v1.0", note = "Implement proper E.164 normalization")]
 pub fn legacy_normalize_phone_number(phone: &str) -> String {
     let digits: String = phone.chars().filter(|c| c.is_ascii_digit()).collect();
     // The following logic handles international phone numbers by stripping
