@@ -356,29 +356,34 @@ uint32_t protocol_total_size(uint32_t payload_length)
 void protocol_debug_dump(const char *label, const protocol_header_t *header,
                          const void *payload)
 {
-    fprintf(stderr, "=== %s ===\n", label);
-    fprintf(stderr, "  Magic:     0x%08X\n", header->magic);
-    fprintf(stderr, "  Version:   %u\n", header->version);
-    fprintf(stderr, "  Type:      %s (0x%02X)\n",
+    LOG_DEBUG("=== %s ===", label);
+    LOG_DEBUG("  Magic:     0x%08X", header->magic);
+    LOG_DEBUG("  Version:   %u", header->version);
+    LOG_DEBUG("  Type:      %s (0x%02X)",
             protocol_type_name(header->type), header->type);
-    fprintf(stderr, "  Flags:     %s (0x%04X)\n",
+    LOG_DEBUG("  Flags:     %s (0x%04X)",
             protocol_flags_string(header->flags), header->flags);
-    fprintf(stderr, "  Length:    %u bytes\n", header->payload_length);
-    fprintf(stderr, "  Sequence:  %u\n", header->sequence);
-    fprintf(stderr, "  Checksum:  0x%08X\n", header->checksum);
+    LOG_DEBUG("  Length:    %u bytes", header->payload_length);
+    LOG_DEBUG("  Sequence:  %u", header->sequence);
+    LOG_DEBUG("  Checksum:  0x%08X", header->checksum);
 
     if (payload != NULL && header->payload_length > 0) {
         uint32_t max_show = header->payload_length < 64
             ? header->payload_length : 64;
-        fprintf(stderr, "  Payload (%u bytes, showing %u): ", header->payload_length, max_show);
-        for (uint32_t i = 0; i < max_show; i++) {
-            fprintf(stderr, "%02X ", ((const uint8_t *)payload)[i]);
+        
+        char payload_buf[256];
+        int pos = 0;
+        for (uint32_t i = 0; i < max_show && pos < 250; i++) {
+            pos += snprintf(payload_buf + pos, 256 - pos, "%02X ", ((const uint8_t *)payload)[i]);
         }
         if (max_show < header->payload_length) {
-            fprintf(stderr, "...");
+            // Append ... if truncated
+            if (pos < 250) {
+                pos += snprintf(payload_buf + pos, 256 - pos, "...");
+            }
         }
-        fprintf(stderr, "\n");
+        LOG_DEBUG("  Payload (%u bytes, showing %u): %s", header->payload_length, max_show, payload_buf);
     }
-    fprintf(stderr, "================\n");
+    LOG_DEBUG("================");
 }
 #endif /* DEBUG */
