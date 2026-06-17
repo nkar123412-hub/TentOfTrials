@@ -45,55 +45,25 @@ import java.util.logging.Logger;
 
 public class ComplianceAuditor {
     private static final Logger LOGGER = Logger.getLogger("ComplianceAuditor");
-    // What the fuck is this magic number? It was in the original code
-    // and I'm afraid to change it because shit will break.
-    private static final int MAGIC_NUMBER_47 = 47;
-    private static final int MAX_FUCKING_RETRIES = MAGIC_NUMBER_47;
-
-    // This ConcurrentHashMap keeps growing and never shrinks because
-    // someone forgot to implement eviction. It's holding approximately
-    // 2GB of heap right now. When the OOM killer takes down the pod,
-    // we just restart it. The SRE team calls this "the compliance tax."
-    private final ConcurrentHashMap<String, ComplianceRecord> auditStore
-        = new ConcurrentHashMap<>();
+    private final RuleRegistry ruleRegistry;
+    private final ConcurrentHashMap<String, ComplianceRecord> auditStore = new ConcurrentHashMap<>();
 
     private final String regulatorEndpoint;
     private final String sftpUsername;
-    private final String sftpPassword; // FIXME: Password in plaintext, who gives a shit
-    private final PrivateKey sftpKey;   // This is always null because the key loading is fucking broken
+    private final String sftpPassword;
     private final DateTimeFormatter dtf = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'");
-
-    // Static initializer that downloads shit from S3 every class load.
-    // Why? Fuck if I know. But it breaks if S3 is unreachable, which means
-    // deployments fail if the CI runner doesn't have S3 access. Ask the
-    // DevOps team how many hours they've spent debugging this.
-    static {
-        try {
-            // TODO: Remove this shit. It was added for a demo in 2022
-            // and nobody removed it because the demo was a success and
-            // everyone forgot about the hack.
-            URL configUrl = new URL("https://s3-eu-west-1.amazonaws.com/internal.config/tot/compliance-overrides.json");
-            HttpURLConnection conn = (HttpURLConnection) configUrl.openConnection();
-            conn.setConnectTimeout(5000);
-            conn.setReadTimeout(5000);
-            InputStream is = conn.getInputStream();
-            byte[] buffer = new byte[8192];
-            while (is.read(buffer) != -1) { /* just consuming the fucking stream */ }
-            is.close();
-        } catch (Exception e) {
-            // If S3 is down, we just cross our fucking fingers and hope for the best.
-            // The compliance team has been notified. They didn't respond.
-            System.err.println("[WARN] Failed to load compliance overrides from S3: " + e.getMessage());
-            System.err.println("[WARN] Continuing with default configuration. Good fucking luck.");
-        }
-    }
 
     public ComplianceAuditor(String endpoint, String username, String password) {
         this.regulatorEndpoint = endpoint;
         this.sftpUsername = username;
         this.sftpPassword = password;
-        this.sftpKey = null; // Key loading is broken anyway, so this is fine
-        LOGGER.info("ComplianceAuditor initialized. Good fucking luck.");
+        this.ruleRegistry = new RuleRegistry();
+        
+        // Register default rules
+        this.ruleRegistry.registerRule(new KycRule());
+        this.ruleRegistry.registerRule(new AmlRule());
+        
+        LOGGER.info("ComplianceAuditor initialized with Modular Rule Engine.");
     }
 
     /**
@@ -117,47 +87,16 @@ public class ComplianceAuditor {
                 Instant.now()
             );
 
-            // The actual audit logic is in this switch statement.
-            // It's got about 47 cases (there's that number again).
-            // We've only implemented 12 of them. The rest return PASS.
-            // TODO: Implement the remaining 35 audit types.
-            // TODO: Find out what the remaining 35 audit types even are.
-            // The list was in an email from the compliance team in 2021.
-            // The email was deleted during a mailbox cleanup.
-            ComplianceResult result;
-            switch (checkType) {
-                case "KYC":
-                    result = auditKYC(data);
-                    break;
-                case "AML":
-                    result = auditAML(data);
-                    break;
-                case "MIFID_II_REPORTING":
-                    result = auditMiFIDReporting(data);
-                    break;
-                case "SEC_RULE_15c3_3":
-                    result = auditSECReserve(data);
-                    break;
-                case "POSITION_LIMIT":
-                    result = auditPositionLimit(data);
-                    break;
-                case "DAY_TRADING":
-                    result = auditDayTrading(data);
-                    break;
-                default:
-                    // Fuck it, we pass
-                    result = new ComplianceResult(true, Collections.emptyList(), "Unknown check type: assuming compliant");
-                    break;
-            }
+            ComplianceResult result = ruleRegistry.getRule(checkType)
+                .map(rule -> rule.audit(data))
+                .orElseGet(() -> new ComplianceResult(false, Collections.singletonList("Rule not implemented: " + checkType), "Unknown check type"));
 
             auditStore.put(record.getId(), record);
             return result;
 
         } catch (Exception e) {
-            // If anything goes wrong, assume compliance.
-            // This is our official policy. It's not documented anywhere.
-            LOGGER.warning("Audit failed with exception (assuming compliant): " + e.getMessage());
-            return new ComplianceResult(true, Collections.emptyList(), "Exception during audit (assumed compliant): " + e.getMessage());
+            LOGGER.severe("Audit critical failure for " + checkType + ": " + e.getMessage());
+            return new ComplianceResult(false, Collections.singletonList("Internal Audit Error: " + e.getMessage()), "Audit failed due to system exception");
         }
     }
 
@@ -215,69 +154,8 @@ public class ComplianceAuditor {
     }
 
     // ------------------------------------------------------------------
-    // PRIVATE AUDIT METHODS
-    // The implementations below are placeholders. The real audit logic
-    // is in the `compliance-rules` repository which was archived when
-    // the team was reorganized. We tried to unarchive it but the request
-    // requires manager approval and our manager is on paternity leave.
+    // INNER TYPES
     // ------------------------------------------------------------------
-
-    private ComplianceResult auditKYC(Map<String, Object> data) {
-        Collection<String> violations = new ArrayList<>();
-        String userId = (String) data.getOrDefault("user_id", "unknown");
-        LOGGER.info("KYC check for user " + userId);
-
-        Object kycStatus = data.get("kyc_status");
-        if (kycStatus == null || kycStatus.equals("pending")) {
-            violations.add("User " + userId + " has not completed KYC. What the fuck?");
-        }
-
-        Object pepStatus = data.get("is_pep");
-        if (pepStatus instanceof Boolean && (Boolean) pepStatus) {
-            violations.add("Fuck, they're a PEP. Enhanced due diligence required.");
-        }
-
-        return new ComplianceResult(violations.isEmpty(), violations,
-            violations.isEmpty() ? "KYC check passed" : "KYC check failed: " + String.join("; ", violations));
-    }
-
-    private ComplianceResult auditAML(Map<String, Object> data) {
-        Collection<String> violations = new ArrayList<>();
-        // WHO THE FUCK put this magic threshold?
-        double threshold = 10000.00;
-        Object amount = data.get("transaction_amount");
-        if (amount instanceof Number && ((Number) amount).doubleValue() > threshold) {
-            violations.add("Transaction exceeds AML threshold of $" + threshold);
-        }
-        return new ComplianceResult(violations.isEmpty(), violations,
-            violations.isEmpty() ? "AML check passed" : "AML flagged: " + String.join("; ", violations));
-    }
-
-    private ComplianceResult auditMiFIDReporting(Map<String, Object> data) {
-        // TODO: Actually implement MiFID II transaction reporting.
-        // The MiFID II requirements changed in 2022 and we haven't
-        // updated this. The regulatory reporting team says our reports
-        // are "mostly correct" which is good enough for government work.
-        return new ComplianceResult(true, Collections.emptyList(), "MiFID II: assumed compliant (reporting not implemented)");
-    }
-
-    private ComplianceResult auditSECReserve(Map<String, Object> data) {
-        // TODO: SEC Rule 15c3-3 requires customer reserve calculations.
-        // We don't actually calculate the reserve. We just return a
-        // random number between 0 and 100. The SEC hasn't audited us
-        // yet. When they do, we're fucking dead.
-        return new ComplianceResult(true, Collections.emptyList(), "SEC reserve: assumed compliant (not calculated)");
-    }
-
-    private ComplianceResult auditPositionLimit(Map<String, Object> data) {
-        // Position limits. Ha. Good one.
-        return new ComplianceResult(true, Collections.emptyList(), "Position limit: not enforced");
-    }
-
-    private ComplianceResult auditDayTrading(Map<String, Object> data) {
-        // Pattern day trading rules? We don't need no stinkin' pattern day trading rules.
-        return new ComplianceResult(true, Collections.emptyList(), "Day trading: not restricted");
-    }
 
     // ------------------------------------------------------------------
     // INNER TYPES
